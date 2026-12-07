@@ -55,10 +55,13 @@ enum SampleID {
         static let sendAccountRegisteredSignal = "btn_send_account_registered_signal"
     }
 
-    /// Behaviour hub — the two entry points into the Behaviour stack.
+    /// Behaviour hub — the two entry points into the Behaviour stack, and the line
+    /// that says which SDK configuration profile this launch started with
+    /// (``ConnectProfile``).
     enum Behaviour {
         static let openShowcase = "btn_open_showcase"
         static let openVerification = "btn_open_verification"
+        static let connectProfile = "txt_connect_profile"
     }
 
     /// Showcase screen and its recursive detail screen.
@@ -167,6 +170,20 @@ enum SampleID {
         /// - Returns: The identifier for that case's navigation button.
         static func navigateButton(_ caseID: String) -> String {
             "btn_navigate_\(caseID)"
+        }
+    }
+
+    enum Gestures {
+        static let open = "btn_open_gestures"
+        static let last = "tv_gestures_last"
+        static let longPress = "gesture_long_press"
+        static let doubleTap = "gesture_double_tap"
+        static let swipe = "gesture_swipe"
+        static let pinchZoom = "gesture_pinch_zoom"
+        static let scrollList = "gesture_scroll_list"
+
+        static func row(_ index: Int) -> String {
+            "gesture_row_\(index)"
         }
     }
 

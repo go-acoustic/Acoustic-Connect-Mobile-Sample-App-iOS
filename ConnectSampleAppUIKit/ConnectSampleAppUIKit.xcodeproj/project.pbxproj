@@ -381,7 +381,7 @@
 			repositoryURL = "https://github.com/go-acoustic/Connect-SP";
 			requirement = {
 				kind = exactVersion;
-				version = 2.2.15;
+				version = 2.3.4;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
