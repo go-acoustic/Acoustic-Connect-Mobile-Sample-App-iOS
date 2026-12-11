@@ -481,6 +481,13 @@ vendor. The SDK handles only Connect pushes and leaves every other push to your 
   outside manual mode they return `false`.
 - The SDK records push received and push action signals, runs actions and adds rich media
   (Notification Service Extension) for Connect pushes only, in every push mode.
+- `ConnectSDK.shared.push.setPassThrough(true)` makes the SDK treat every push, Connect's
+  included, as another sender's, in every push mode: `isConnectNotification(_:)` and `handle(_:)`
+  return `false`, and the SDK runs no action and records no signal. Your Notification Service
+  Extension delivers every push as it came when its `appGroupIdentifier` matches the app's. It is
+  off by default and kept across launches. Drive it, for example, from your own remote
+  configuration to stop Connect push handling on devices already in the field without an app
+  release.
 - In every push mode, the SDK adds its notification categories to the ones your app
   registered, so your own action buttons keep working. Register your own categories with
   `ConnectSDK.shared.push.setNotificationCategories(_:)`, which writes yours and the
