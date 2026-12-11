@@ -10,6 +10,7 @@
 
 import Connect
 import Combine
+import UIKit
 import UserNotifications
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -77,6 +78,9 @@ final class ConnectSDKManager: ObservableObject {
         // │  the SDK. This gives you full control over                      │
         // │  UNUserNotificationCenterDelegate.                              │
         // │                                                                 │
+        // │  Register with APNs yourself after enable() — the SDK does not  │
+        // │  in manual mode: registerForRemoteNotifications() below.        │
+        // │                                                                 │
         // │  Required AppDelegate methods:                                  │
         // │  • didRegisterForRemoteNotificationsWithDeviceToken             │
         // │  • didFailToRegisterForRemoteNotificationsWithError             │
@@ -109,6 +113,7 @@ final class ConnectSDKManager: ObservableObject {
         // │         appGroupIdentifier: ConnectConfiguration.appGroup       │
         // │     )                                                           │
         // │  2. Remove the UNUserNotificationCenter.delegate line above     │
+        // │     and the registerForRemoteNotifications() call below         │
         // │  3. In AppDelegate, you can remove:                             │
         // │     • didRegisterForRemoteNotificationsWithDeviceToken          │
         // │     • didFailToRegisterForRemoteNotificationsWithError          │
@@ -128,6 +133,9 @@ final class ConnectSDKManager: ObservableObject {
                 advanced: profile.advanced(over: ConnectSDKManager.sampleAdvancedConfig)
             )
         )
+
+        // Manual mode: the app registers with APNs and forwards the token from AppDelegate.
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
     /// Enables the Connect SDK with behaviour capture only, leaving push off.

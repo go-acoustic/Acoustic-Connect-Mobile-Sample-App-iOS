@@ -9,6 +9,13 @@
         "sound": "default",
         "badge": 1
     },
+    "metadata": {
+        "contactId": "contact-001",
+        "sendJobId": "job-004",
+        "joId": "jo-001",
+        "joStepId": "step-004",
+        "testSend": true
+    },
     "data": {
         "notification": {
             "expandedImage": "https://httpbin.org/image/jpeg",

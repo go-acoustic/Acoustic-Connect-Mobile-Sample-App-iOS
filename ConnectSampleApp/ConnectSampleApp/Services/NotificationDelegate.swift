@@ -44,32 +44,42 @@ final class NotificationDelegate: NSObject, @preconcurrency UNUserNotificationCe
 
     /// Called when a notification is delivered while the app is in the foreground.
     ///
-    /// Forwards the notification to the Connect SDK so a `pushReceived` signal is recorded,
-    /// then fires `onForegroundNotificationReceived` to update the UI.
+    /// Hands every notification to the Connect SDK with `handleWillPresent(_:)`: a Connect push
+    /// records a `pushReceived` signal, a push from another sender is the app's to handle (here it
+    /// is only logged and shown). Then fires `onForegroundNotificationReceived` to update the UI.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         logPayload(notification.request.content.userInfo, event: "willPresent")
-        try? ConnectSDK.shared.push.didReceiveNotification(notification)
+        let isConnect = (try? ConnectSDK.shared.push)?.handleWillPresent(notification) ?? false
+        if !isConnect {
+            print("[ConnectSample] willPresent — another sender's push: the app handles it")
+        }
         onForegroundNotificationReceived?(notification)
-        completionHandler([.banner, .badge, .sound])
+        // A Connect push is shown as automatic mode shows it; here the app shows its other
+        // senders' pushes the same way.
+        completionHandler(ConnectPush.foregroundPresentationOptions)
     }
 
     /// Called when the user interacts with a delivered notification (taps the banner or an action button).
     ///
-    /// Forwards the response to the Connect SDK so built-in actions (`OPEN_URL`, `OPEN_DIALER`) are
-    /// executed. The demo app then fires `onActionReceived` to update the UI.
+    /// Hands every response to the Connect SDK with `handle(_:)`, which runs the built-in action
+    /// (`OPEN_URL`, `OPEN_DIALER`) of a Connect push and returns `false` for a push from another
+    /// sender, which the app handles. The sample then fires `onActionReceived` for a Connect push.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         logPayload(response.notification.request.content.userInfo, event: "didReceive(response:)")
-        try? ConnectSDK.shared.push.didReceive(response)
+        let isConnect = (try? ConnectSDK.shared.push)?.handle(response) ?? false
+        if !isConnect {
+            print("[ConnectSample] didReceive(response:) — another sender's push: the app handles it")
+        }
 
-        if response.actionIdentifier != UNNotificationDismissActionIdentifier {
+        if isConnect, response.actionIdentifier != UNNotificationDismissActionIdentifier {
             let userInfo = response.notification.request.content.userInfo
             let actionType: String?
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {

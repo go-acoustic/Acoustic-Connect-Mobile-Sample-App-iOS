@@ -323,6 +323,34 @@ Add the following to your main app's `Info.plist` (or via Xcode's Info tab):
 
 This enables your app to receive silent push notifications in the background.
 
+### Limit the links a push can open (optional)
+
+A tapped push never opens a link with a `file`, `javascript`, `data`, `blob` or
+`about` scheme, or a phone number (`openDialer`, or a `tel:` or `telprompt:` link) that contains
+`*` or `#`. Any other link opens. To allow only your own links, list them under
+`ConnectPushLinkAllowlist` in the main app's `Info.plist`:
+
+```xml
+<key>ConnectPushLinkAllowlist</key>
+<array>
+    <string>https://shop.example.com</string>
+    <string>https://*.example.com</string>
+    <string>myapp://</string>
+</array>
+```
+
+An entry is a scheme and a host: `https://*.example.com` allows `example.com` and
+its subdomains, and `myapp://` allows any link of that scheme. A port, path or user
+info in an entry is ignored; an entry with no host left, such as `https:///shop`,
+allows nothing. An item that is not a string is skipped; a key that is not an array,
+or an array whose items are all not strings, allows no link. An empty array allows any
+link. The list covers links only: a phone number from an `openDialer` action is refused when
+it is blank, carries `*` or `#`, or does not percent-decode; the Android SDK does not check
+it against the list either. A link the list
+does not allow is not opened; the push still opens the app and sends its push
+action signal. The Android SDK reads the same entries from its
+`connect_push_link_allowlist` string array.
+
 ---
 
 ## 8. Initialize the SDK
@@ -336,7 +364,7 @@ The SDK supports two push modes:
 
 | Mode | Description | Best for |
 |------|-------------|----------|
-| **Manual** | Your app handles token registration, notification delegate, and forwards all callbacks to the SDK | Apps with existing push infrastructure, or when you need full control |
+| **Manual** | Your app registers with APNs (`registerForRemoteNotifications()`), handles the token and the notification delegate, and forwards all callbacks to the SDK | Apps with existing push infrastructure or other push senders (your own backend, another push vendor), or when you need full control |
 | **Automatic** | The SDK handles token registration and notification callbacks automatically. You still need to request notification permission (see step 9) | New apps with no existing push handling |
 
 ### Manual mode (recommended for understanding the full flow)
@@ -368,10 +396,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 )
             )
         )
+
+        // 3. Register with APNs. In manual mode your app owns APNs registration, as it
+        //    owns the rest of its push setup; the SDK registers again only when the device
+        //    is already registered.
+        application.registerForRemoteNotifications()
         return true
     }
 
-    // 3. Forward the APNs device token to the SDK.
+    // 4. Forward the APNs device token to the SDK.
     func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
@@ -379,7 +412,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         try? ConnectSDK.shared.push.didRegisterWithToken(deviceToken)
     }
 
-    // 4. Forward registration failures to the SDK.
+    // 5. Forward registration failures to the SDK.
     func application(
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error
@@ -403,11 +436,16 @@ class YourNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        // Forward to SDK — generates a pushReceived signal.
-        try? ConnectSDK.shared.push.didReceiveNotification(notification)
-
-        // Show the notification banner even when the app is in the foreground.
-        completionHandler([.banner, .badge, .sound])
+        // Forward every notification. For a Connect push the SDK records a pushReceived
+        // signal and returns true; for any other push it does nothing and returns false.
+        let isConnect = (try? ConnectSDK.shared.push)?.handleWillPresent(notification) ?? false
+        if isConnect {
+            // Show a Connect push in the foreground as automatic mode does.
+            completionHandler(ConnectPush.foregroundPresentationOptions)
+        } else {
+            // Your app's own handling and presentation of its other senders' pushes.
+            completionHandler([.banner, .badge, .sound])
+        }
     }
 
     // Called when the user taps a notification or action button.
@@ -416,13 +454,45 @@ class YourNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        // Forward to SDK — handles built-in actions (OPEN_URL, OPEN_DIALER, etc.)
-        try? ConnectSDK.shared.push.didReceive(response)
+        // Forward every response. For a Connect push the SDK runs the built-in action
+        // (OPEN_URL, OPEN_DIALER, OPEN_APP), records the push action signal and returns true;
+        // for any other push it does nothing and returns false.
+        let isConnect = (try? ConnectSDK.shared.push)?.handle(response) ?? false
+        if !isConnect {
+            // Your app's own handling of its other senders' pushes.
+        }
 
         completionHandler()
     }
 }
 ```
+
+### Running Connect push alongside other push senders
+
+In manual mode your app can keep receiving pushes from its own backend or another push
+vendor. The SDK handles only Connect pushes and leaves every other push to your app:
+
+- A push is a Connect push when its top-level `metadata` carries a `sendJobId` and a
+  `contactId`. Every push sent by Acoustic Connect has them. Call
+  `ConnectPush.isConnectNotification(userInfo)` to check a payload yourself; it is safe to
+  call from any thread and from a Notification Service Extension.
+- `handle(_:)` and `handleWillPresent(_:)` return `false` for any other push, so your app
+  handles it. Unlike `didReceive(_:)` and `didReceiveNotification(_:)`, they do not throw;
+  outside manual mode they return `false`.
+- The SDK records push received and push action signals, runs actions and adds rich media
+  (Notification Service Extension) for Connect pushes only, in every push mode.
+- In every push mode, the SDK adds its notification categories to the ones your app
+  registered, so your own action buttons keep working. Register your own categories with
+  `ConnectSDK.shared.push.setNotificationCategories(_:)`, which writes yours and the
+  Connect ones (the "Open URL" and "Call" buttons and rich content) at once, at any time
+  after enabling push (before it, `ConnectSDK.shared.push` throws and nothing is
+  registered).
+  If your app calls `UNUserNotificationCenter`'s `setNotificationCategories` itself, do it
+  before enabling push or right after it in the same method on the main thread, as the SDK
+  reads the registered categories on the next turn of the main run loop. A later call can
+  remove either set: call `registerNotificationCategories()` right after it to add the
+  Connect ones back. Use one of the two ways: once `setNotificationCategories(_:)` has been
+  used, the SDK keeps the set given there instead of reading the registered one.
 
 ### Automatic mode
 
@@ -453,10 +523,11 @@ func application(
 // You still need to request notification permission (see step 9).
 ```
 
-> **Pitfall:** If you use automatic mode but also set
-> `UNUserNotificationCenter.current().delegate` yourself, the SDK's proxy will
-> be overwritten and push signals will not be tracked. Use manual mode if you
-> need your own delegate.
+> **Pitfall:** In automatic mode the SDK is `UNUserNotificationCenter.current().delegate`.
+> If your app sets its own delegate before `enable()`, the SDK keeps it, forwards pushes
+> from other senders to it, restores it when push is disabled, and logs a warning. If your
+> app sets it after `enable()`, the SDK's proxy is overwritten and push signals are not
+> tracked. Use manual mode to keep full control of your own delegate.
 
 ### SwiftUI apps
 
@@ -815,7 +886,10 @@ See the [TestPayloads](../TestPayloads/) directory for examples.
 To send a test notification, drag an `.apns` file onto the running simulator.
 
 The `.apns` file must include a `Simulator Target Bundle` key matching your app's
-bundle identifier:
+bundle identifier. A payload without a `metadata` object with `sendJobId` and
+`contactId`, like the one below, is shown by iOS but treated as another sender's push:
+the SDK records no signals and runs no action for it. The payloads in 13.2 and 13.3 are
+Connect pushes.
 
 ```json
 {
@@ -845,6 +919,11 @@ To test rich push (images), include `mutable-content` in the payload:
         "mutable-content": 1,
         "sound": "default"
     },
+    "metadata": {
+        "contactId": "test-contact",
+        "sendJobId": "test-send-job",
+        "testSend": true
+    },
     "data": {
         "notification": {
             "expandedImage": "https://example.com/image.jpg",
@@ -871,6 +950,11 @@ To test action buttons:
             "body": "Tap to view or use the action buttons."
         },
         "sound": "default"
+    },
+    "metadata": {
+        "contactId": "test-contact",
+        "sendJobId": "test-send-job",
+        "testSend": true
     },
     "data": {
         "action": {
@@ -947,11 +1031,13 @@ older version, although a newer SDK version has been released.
 **Symptom:** `didRegisterForRemoteNotificationsWithDeviceToken` is never called.
 
 **Possible causes:**
-1. Running on the simulator (tokens are not available on simulator in most
+1. Manual mode: the app never calls `UIApplication.shared.registerForRemoteNotifications()`.
+   The SDK registers with APNs in automatic mode only.
+2. Running on the simulator (tokens are not available on simulator in most
    configurations)
-2. The user denied notification permission
-3. `remote-notification` is not in `UIBackgroundModes` in Info.plist
-4. The app's bundle ID doesn't match any App ID with Push Notifications enabled
+3. The user denied notification permission
+4. `remote-notification` is not in `UIBackgroundModes` in Info.plist
+5. The app's bundle ID doesn't match any App ID with Push Notifications enabled
    in the Apple Developer portal
 
 ---
@@ -965,7 +1051,9 @@ older version, although a newer SDK version has been released.
 2. Is the Notification Service Extension target included in the app?
 3. Does the NSE's `appGroupIdentifier` exactly match the main app's?
 4. Is the Connect library linked to the NSE target?
-5. Is the image URL accessible (HTTPS, valid, not too large)?
+5. Is the image URL an `https` link, reachable, and no larger than 10 MB? The
+   extension does not load images over `http` or from any other scheme, and
+   stops a download once it passes 10 MB.
 6. Check the NSE's console output for download errors (in Xcode, attach to the
    NSE process)
 
@@ -979,6 +1067,9 @@ older version, although a newer SDK version has been released.
 1. Is the Notification Content Extension configured with matching categories in
    its Info.plist?
 2. In manual mode, are you forwarding `didReceive(response:)` to the SDK?
+3. Is the link allowed? A link with a `file`, `javascript`, `data`, `blob` or
+   `about` scheme, a phone number with `*` or `#`, or a link missing from the
+   app's `ConnectPushLinkAllowlist` is not opened.
 
 ---
 
@@ -986,11 +1077,12 @@ older version, although a newer SDK version has been released.
 
 **Symptom:** Notification appears as both a banner and an in-app alert.
 
-**Cause:** Using automatic mode but also setting your own
-`UNUserNotificationCenterDelegate` that presents the notification.
+**Cause:** Using automatic mode and setting your own `UNUserNotificationCenterDelegate`
+after `enable()`, which replaces the SDK's, or showing Connect pushes in the app as well.
 
-**Fix:** Use manual mode if you need your own delegate, or remove your delegate
-and let automatic mode handle it.
+**Fix:** Set your delegate before `enable()`, so the SDK keeps it for other senders'
+pushes, or use manual mode and pass Connect pushes to `handle(_:)` and
+`handleWillPresent(_:)`.
 
 ---
 
@@ -1007,7 +1099,11 @@ shows no push engagement data.
 4. In manual mode, are you forwarding the device token via
    `didRegisterWithToken(_:)`?
 5. In manual mode, are you forwarding notification responses via
-   `didReceive(response:)` and `didReceiveNotification(_:)`?
+   `handle(_:)` and `handleWillPresent(_:)` (or `didReceive(_:)` and
+   `didReceiveNotification(_:)`)?
+6. Does the push carry a `metadata` object with `sendJobId` and `contactId`? The SDK
+   records signals only for such pushes; a hand-made test payload without them is
+   treated as another sender's push.
 6. Check the Xcode console for SDK debug logs by adding these environment
    variables in your scheme (**Product** > **Scheme** > **Edit Scheme** >
    **Run** > **Arguments** > **Environment Variables**):
@@ -1045,7 +1141,7 @@ Use this checklist to verify your integration is complete:
 - [ ] Xcode: `remote-notification` background mode in Info.plist
 - [ ] Code: SDK initialized in `didFinishLaunchingWithOptions`
 - [ ] Code: Notification authorization requested and result forwarded to SDK
-- [ ] Code: (Manual mode) Token forwarding in AppDelegate
+- [ ] Code: (Manual mode) `registerForRemoteNotifications()` called by the app, and token forwarding in AppDelegate
 - [ ] Code: (Manual mode) UNUserNotificationCenterDelegate forwarding to SDK
 - [ ] Code: Notification Service Extension with correct App Group
 - [ ] Code: Notification Content Extension with correct App Group and categories
