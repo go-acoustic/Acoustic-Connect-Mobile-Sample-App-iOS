@@ -455,11 +455,11 @@ class YourNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         // Forward every response. For a Connect push the SDK runs the built-in action
-        // (OPEN_URL, OPEN_DIALER, OPEN_APP), records the push action signal and returns true;
-        // for any other push it does nothing and returns false.
-        let isConnect = (try? ConnectSDK.shared.push)?.handle(response) ?? false
-        if !isConnect {
-            // Your app's own handling of its other senders' pushes.
+        // (OPEN_URL, OPEN_DIALER, OPEN_APP), records the push action signal and returns true.
+        // It returns false for any other push, and for a Connect tap with no action it knows.
+        let handledBySDK = (try? ConnectSDK.shared.push)?.handle(response) ?? false
+        if !handledBySDK {
+            // Your app's own handling: other senders' pushes, and Connect taps the SDK left.
         }
 
         completionHandler()
@@ -477,7 +477,9 @@ vendor. The SDK handles only Connect pushes and leaves every other push to your 
   `ConnectPush.isConnectNotification(userInfo)` to check a payload yourself; it is safe to
   call from any thread and from a Notification Service Extension.
 - `handle(_:)` and `handleWillPresent(_:)` return `false` for any other push, so your app
-  handles it. Unlike `didReceive(_:)` and `didReceiveNotification(_:)`, they do not throw;
+  handles it. `handle(_:)` also returns `false` for a tap on a Connect push with no action the
+  SDK knows (no action type, a type this SDK version does not know, or one of your own action
+  buttons). Unlike `didReceive(_:)` and `didReceiveNotification(_:)`, they do not throw;
   outside manual mode they return `false`.
 - The SDK records push received and push action signals, runs actions and adds rich media
   (Notification Service Extension) for Connect pushes only, in every push mode.
@@ -532,9 +534,10 @@ func application(
 
 > **Pitfall:** In automatic mode the SDK is `UNUserNotificationCenter.current().delegate`.
 > If your app sets its own delegate before `enable()`, the SDK keeps it, forwards pushes
-> from other senders to it, restores it when push is disabled, and logs a warning. If your
-> app sets it after `enable()`, the SDK's proxy is overwritten and push signals are not
-> tracked. Use manual mode to keep full control of your own delegate.
+> from other senders and taps on Connect pushes with no action the SDK knows to it,
+> restores it when push is disabled, and logs a warning. If your app sets it after
+> `enable()`, the SDK's proxy is overwritten and push signals are not tracked. Use manual
+> mode to keep full control of your own delegate.
 
 ### SwiftUI apps
 
@@ -798,7 +801,34 @@ final class NotificationService: ConnectNotificationService, @unchecked Sendable
 That's it. The base class handles media download, attachment, and delivery
 tracking.
 
-### 12.4 Configure Info.plist
+If your extension also changes your other senders' pushes, keep your own
+`UNNotificationServiceExtension` and hand each push to a
+`ConnectNotificationServiceHandler` first. It takes a Connect push, calls the content
+handler and returns `true`; for any other push, and for every push while pass-through is
+on (when its `appGroupIdentifier` matches the app's), it returns `false` without calling it:
+
+```swift
+import Connect
+
+final class NotificationService: UNNotificationServiceExtension {
+    private let connect = ConnectNotificationServiceHandler(appGroupIdentifier: "group.com.yourcompany.yourapp")
+
+    override func didReceive(
+        _ request: UNNotificationRequest,
+        withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+    ) {
+        if connect.didReceive(request, withContentHandler: contentHandler) { return }
+        contentHandler(request.content)  // your own handling
+    }
+
+    override func serviceExtensionTimeWillExpire() {
+        if connect.serviceExtensionTimeWillExpire() { return }
+        // your own expiry handling
+    }
+}
+```
+
+### 11.4 Configure Info.plist
 
 The generated `Info.plist` should already be correct. Verify it contains:
 
@@ -844,6 +874,28 @@ import Connect
 final class NotificationViewController: ConnectNotificationContentExtension {
     override var appGroupIdentifier: String? {
         "group.com.yourcompany.yourapp"  // Must match your main app
+    }
+}
+```
+
+If your extension also shows your other senders' pushes, keep your own view controller
+and hand each notification to a `ConnectNotificationContentHandler` first. For a Connect
+push it adds Connect's expanded view as a child that fills your view and returns `true`,
+and gives your view controller the `preferredContentSize` Connect's view sets (it sets one for
+every Connect push it shows). For another sender's push it removes that view and returns
+`false`; set your own `preferredContentSize` then. Pass-through does not change how a Connect
+push is shown, as with `ConnectNotificationContentExtension`. List `ACOUSTIC_RICH_NOTIFICATION` in
+`UNNotificationExtensionCategory` next to your own categories:
+
+```swift
+import Connect
+
+final class NotificationViewController: UIViewController, UNNotificationContentExtension {
+    private let connect = ConnectNotificationContentHandler(appGroupIdentifier: "group.com.yourcompany.yourapp")
+
+    func didReceive(_ notification: UNNotification) {
+        if connect.didReceive(notification, in: self) { return }
+        // your own view for other senders' pushes
     }
 }
 ```

@@ -67,16 +67,21 @@ final class NotificationDelegate: NSObject, @preconcurrency UNUserNotificationCe
     ///
     /// Hands every response to the Connect SDK with `handle(_:)`, which runs the built-in action
     /// (`OPEN_URL`, `OPEN_DIALER`) of a Connect push and returns `false` for a push from another
-    /// sender, which the app handles. The sample then fires `onActionReceived` for a Connect push.
+    /// sender, or a Connect tap with no action the SDK knows, which the app handles. The sample
+    /// then fires `onActionReceived` for a Connect push.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         logPayload(response.notification.request.content.userInfo, event: "didReceive(response:)")
-        let isConnect = (try? ConnectSDK.shared.push)?.handle(response) ?? false
-        if !isConnect {
-            print("[ConnectSample] didReceive(response:) — another sender's push: the app handles it")
+        let push = try? ConnectSDK.shared.push
+        let handledBySDK = push?.handle(response) ?? false
+        let isConnect = push != nil && ConnectPush.isConnectNotification(response.notification.request.content.userInfo)
+        if !handledBySDK {
+            print(isConnect
+                ? "[ConnectSample] didReceive(response:) — Connect push the SDK did not take: the app handles it"
+                : "[ConnectSample] didReceive(response:) — another sender's push: the app handles it")
         }
 
         if isConnect, response.actionIdentifier != UNNotificationDismissActionIdentifier {

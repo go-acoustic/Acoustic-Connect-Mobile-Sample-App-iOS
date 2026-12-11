@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/go-acoustic/ConnectDebug-SP",
       "state" : {
-        "revision" : "1e789f7b8f6ca7692bdeba5f42cc6ff942b8da9d",
-        "version" : "2.3.13"
+        "revision" : "0337cb824585b1b3958fc405bd34380448237924",
+        "version" : "2.3.14"
       }
     }
   ],
