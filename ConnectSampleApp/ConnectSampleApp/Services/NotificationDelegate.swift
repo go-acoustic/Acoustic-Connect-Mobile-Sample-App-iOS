@@ -82,6 +82,7 @@ final class NotificationDelegate: NSObject, @preconcurrency UNUserNotificationCe
             print(isConnect
                 ? "[ConnectSample] didReceive(response:) — Connect push the SDK did not take: the app handles it"
                 : "[ConnectSample] didReceive(response:) — another sender's push: the app handles it")
+            NSLog("[ConnectSample] didReceive(response:) — action %@", response.actionIdentifier)
         }
 
         if isConnect, response.actionIdentifier != UNNotificationDismissActionIdentifier {
