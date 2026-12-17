@@ -134,6 +134,14 @@ final class ConnectSDKManager: ObservableObject {
             )
         )
 
+        try? ConnectSDK.shared.push.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: "APP_REMINDER",
+                actions: [UNNotificationAction(identifier: "APP_REMIND_LATER", title: "Remind me later")],
+                intentIdentifiers: []
+            )
+        ])
+
         // Manual mode: the app registers with APNs and forwards the token from AppDelegate.
         UIApplication.shared.registerForRemoteNotifications()
     }
