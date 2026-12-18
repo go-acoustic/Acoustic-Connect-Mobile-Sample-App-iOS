@@ -30,7 +30,7 @@ For a working reference implementation, see the
 
 ## 1. Prerequisites
 
-- **Xcode 16** or later
+- **Xcode 26.4.1** or later
 - **iOS 15.1** or later deployment target
 - An **Apple Developer Program** membership (push notifications require a paid account)
 - An **Acoustic Connect** account with your app key and collector URL
