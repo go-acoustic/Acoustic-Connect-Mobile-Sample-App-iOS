@@ -212,6 +212,9 @@ This downloads the prebuilt xcframeworks into `Carthage/Build/`.
    Embedded Content**
 2. Click **+** and add from `Carthage/Build/`:
    - `Connect.xcframework`
+   - `ConnectCore.xcframework`
+   - `ConnectPush.xcframework`
+   - `ConnectPushExtensions.xcframework`
    - `Tealeaf.xcframework`
    - `EOCore.xcframework`
 3. Ensure each framework is set to **Embed & Sign**
@@ -219,7 +222,7 @@ This downloads the prebuilt xcframeworks into `Carthage/Build/`.
    Extension targets — but set frameworks to **Do Not Embed** for extensions
    (they inherit the frameworks from the host app)
 
-> **Pitfall:** Carthage requires all three frameworks to be linked. Unlike SPM
+> **Pitfall:** Carthage requires all six frameworks to be linked. Unlike SPM
 > and CocoaPods where you add a single dependency, Carthage exposes the
 > individual xcframeworks. Missing any one of them will cause linker errors.
 
