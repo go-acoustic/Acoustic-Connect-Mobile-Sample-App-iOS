@@ -8,7 +8,7 @@
 // Sample app provided "as is", without warranty of any kind.
 //
 
-import Connect
+import ConnectPushExtensions
 
 // NSExtension principal class — referenced by NSExtensionPrincipalClass in Info.plist.
 final class NotificationViewController: ConnectNotificationContentExtension {

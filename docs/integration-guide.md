@@ -110,6 +110,30 @@ created in step 2.2.
 
 ## 4. Add the SDK to your project
 
+### Choose the modules
+
+From version 2.3.18 the SDK is split into modules, released together under one
+version. The beta packages (ConnectDebug-SP, AcousticConnectDebug) have them
+from 2.3.18; a release package (Connect-SP, AcousticConnect) has them once its
+version is 2.3.18 or later. Earlier versions ship only `Connect`: add it to
+every target.
+
+| Module | What it holds | Add it to |
+|---|---|---|
+| `Connect` | Every module below | The main app target |
+| `ConnectCore` | Behavior capture, configuration and identity, with Tealeaf and EOCore | The main app target, instead of `Connect`, when the app does not use Connect push |
+| `ConnectPush` | Push, including the app delegate hooks of `.automatic` push mode, with `ConnectCore` and `ConnectPushExtensions` | The main app target, instead of `Connect`, when you import the modules by name |
+| `ConnectPushExtensions` | `ConnectNotificationService`, `ConnectNotificationContentExtension` and their handlers; links Apple frameworks only | The Notification Service and Content Extension targets |
+
+- With `Connect`, the app imports `Connect` (`#import <Connect/Connect.h>` in
+  Objective-C). With `ConnectCore` it imports `ConnectCore`; with `ConnectPush`,
+  both `ConnectCore` and `ConnectPush`.
+- An app that has `ConnectCore` without `ConnectPush` has no push:
+  `ConnectSDK.shared.push` does not exist, a `push` setting passed to `enable`
+  has no effect, and the SDK does not hook the app delegate.
+- The extensions import `ConnectPushExtensions` and do not load the rest of the
+  SDK. Extensions that link `Connect` and `import Connect` keep working.
+
 ### Option A: Swift Package Manager (recommended)
 
 1. In Xcode, go to **File** > **Add Package Dependencies...**
@@ -121,10 +145,18 @@ created in step 2.2.
    > package, `https://github.com/go-acoustic/Connect-SP`.
 3. Set the version rule to **Up to Next Major Version** from `2.0.0`
 4. Click **Add Package**
-5. In the target selection dialog, add the **Connect** library to:
-   - Your **main app** target
-   - Your **Notification Service Extension** target (if using rich push)
-   - Your **Notification Content Extension** target (if using rich push)
+5. In the target selection dialog, add:
+   - the **Connect** library to your **main app** target (or **ConnectCore**
+     or **ConnectPush**, see [Choose the modules](#choose-the-modules))
+   - the **ConnectPushExtensions** library to your **Notification Service
+     Extension** target (if using rich push)
+   - the **ConnectPushExtensions** library to your **Notification Content
+     Extension** target (if using rich push)
+
+The packages also have a product **ConnectWrapper** and a package trait
+`Push`, off by default, for plugins of cross-platform frameworks.
+`ConnectWrapper` links `ConnectCore`, and `ConnectPush` too when the app turns
+the trait on. Use them only as your plugin's documentation describes.
 
 ### Option B: CocoaPods
 
@@ -143,22 +175,40 @@ platform :ios, '15.1'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'AcousticConnectDebug'
-  # For production: pod 'AcousticConnect'
+  pod 'AcousticConnectDebug', '>= 2.3.19'
+  # For production: pod 'AcousticConnect', '>= 2.3.19'
 end
 
 # If using Notification Service Extension:
 target 'YourNotificationServiceExtension' do
   use_frameworks!
-  pod 'AcousticConnectDebug'
+  pod 'AcousticConnectDebug/PushExtensions', '>= 2.3.19'
 end
 
 # If using Notification Content Extension:
 target 'YourNotificationContentExtension' do
   use_frameworks!
-  pod 'AcousticConnectDebug'
+  pod 'AcousticConnectDebug/PushExtensions', '>= 2.3.19'
 end
 ```
+
+The pod without a subspec installs every module, like the `Connect` library.
+The subspecs: `Core` (`ConnectCore`, with Tealeaf and EOCore), `Push`
+(`ConnectPush` and `ConnectPushExtensions`, with `Core`), `PushExtensions`
+(`ConnectPushExtensions` only, for the extensions) and `Umbrella` (`Connect`,
+with `Core` and `Push`). For an app without Connect push, use
+`pod 'AcousticConnectDebug/Core'` in the app target. With a version before
+2.3.18, use the pod without a subspec in every target.
+
+> **Pitfall:** In version 2.3.18, give the extension targets the same pod as
+> the app target (the pod without a subspec, or `AcousticConnectDebug/Push`)
+> instead of `AcousticConnectDebug/PushExtensions`. In that version,
+> `AcousticConnectDebug/PushExtensions` in an extension fails the app build
+> with "Multiple commands produce" for `ConnectPushExtensions.framework` when
+> the app uses the pod without a subspec, `Push` or `Umbrella`. The extensions can still
+> `import ConnectPushExtensions`. From version 2.3.19, use `PushExtensions` as
+> above, in the extension targets only: named in the app target as well, it
+> brings the error back.
 
 Then run:
 
@@ -218,13 +268,23 @@ This downloads the prebuilt xcframeworks into `Carthage/Build/`.
    - `Tealeaf.xcframework`
    - `EOCore.xcframework`
 3. Ensure each framework is set to **Embed & Sign**
-4. Repeat for your Notification Service Extension and Notification Content
-   Extension targets — but set frameworks to **Do Not Embed** for extensions
-   (they inherit the frameworks from the host app)
+4. From version 2.3.18: add `ConnectPushExtensions.xcframework` to your
+   Notification Service Extension and Notification Content Extension targets,
+   set to **Do Not Embed** (they use the copy the host app embeds). For earlier
+   versions, see below.
 
-> **Pitfall:** Carthage requires all six frameworks to be linked. Unlike SPM
-> and CocoaPods where you add a single dependency, Carthage exposes the
-> individual xcframeworks. Missing any one of them will cause linker errors.
+From version 2.3.18, `ConnectDebug.json` downloads all four Connect
+xcframeworks: `Connect`, `ConnectCore`, `ConnectPush` and
+`ConnectPushExtensions`. Up to version 2.3.17, `Connect.xcframework` held the
+whole SDK. From 2.3.18 it holds only the umbrella module, which re-exports the
+other three, so an app that adds the xcframeworks by hand, with or without
+Carthage, must also add `ConnectCore.xcframework`, `ConnectPush.xcframework`
+and `ConnectPushExtensions.xcframework` from the release. With a version before
+2.3.18, link `Connect`, `Tealeaf` and `EOCore` to the app and to the extensions.
+
+> **Pitfall:** Carthage requires all six frameworks to be linked to the app.
+> Unlike SPM and CocoaPods where you add a single dependency, Carthage exposes
+> the individual xcframeworks. Missing any one of them will cause linker errors.
 
 > **Pitfall:** If you see `"framework not found"` after running `carthage update`,
 > ensure you are using the `--use-xcframeworks` flag. Without it, Carthage
@@ -232,8 +292,8 @@ This downloads the prebuilt xcframeworks into `Carthage/Build/`.
 
 ### Verifying the installation
 
-Create a Swift file with `import Connect` and build. If it compiles, the SDK is
-correctly linked.
+Create a Swift file with `import Connect` (or the module you added, such as
+`import ConnectCore`) and build. If it compiles, the SDK is correctly linked.
 
 ```swift
 import Connect
@@ -783,16 +843,24 @@ The Notification Service Extension (NSE) enables:
 
 ### 11.2 Add the SDK dependency
 
-- **SPM:** In the target selection for the Connect package, check the NSE target
-- **CocoaPods:** Add the pod to the NSE target in your Podfile
-- **Carthage:** Link the xcframeworks to the NSE target (set to **Do Not Embed**)
+- **SPM:** Add the **ConnectPushExtensions** library of the Connect package to
+  the NSE target
+- **CocoaPods:** Add `pod 'AcousticConnectDebug/PushExtensions'` (or
+  `AcousticConnect/PushExtensions`) to the NSE target in your Podfile. In
+  version 2.3.18, add the app target's pod instead (see the pitfall in Option B)
+- **Carthage:** Link `ConnectPushExtensions.xcframework` to the NSE target (set
+  to **Do Not Embed**)
+
+With a version before 2.3.18, add the **Connect** library, the pod without a
+subspec, or the `Connect`, `Tealeaf` and `EOCore` xcframeworks instead, and
+`import Connect` in the code below.
 
 ### 11.3 Implement the extension
 
 Replace the generated `NotificationService.swift` with:
 
 ```swift
-import Connect
+import ConnectPushExtensions
 
 final class NotificationService: ConnectNotificationService, @unchecked Sendable {
     override var appGroupIdentifier: String? {
@@ -811,7 +879,8 @@ handler and returns `true`; for any other push, and for every push while pass-th
 on (when its `appGroupIdentifier` matches the app's), it returns `false` without calling it:
 
 ```swift
-import Connect
+import ConnectPushExtensions
+import UserNotifications
 
 final class NotificationService: UNNotificationServiceExtension {
     private let connect = ConnectNotificationServiceHandler(appGroupIdentifier: "group.com.yourcompany.yourapp")
@@ -845,6 +914,13 @@ The generated `Info.plist` should already be correct. Verify it contains:
 </dict>
 ```
 
+> **Pitfall:** If `NSExtensionPrincipalClass` names the SDK's class itself
+> rather than your subclass, use `ConnectPushExtensions.ConnectNotificationService`.
+> From version 2.3.18 the SDK's Swift classes carry the module they live in, so
+> `Connect.ConnectNotificationService` no longer exists. The same applies to
+> class names stored or looked up with `NSStringFromClass` or
+> `NSClassFromString`.
+
 > **Pitfall:** The NSE has a **30-second time limit** for processing. If the
 > image download takes too long, iOS will display the notification without the
 > attachment. The SDK handles this timeout gracefully.
@@ -865,14 +941,16 @@ notifications (long-press on the notification).
 
 ### 12.2 Add the SDK dependency
 
-Same as step 11.2 — add the Connect library to this target.
+Same as step 11.2 — add the ConnectPushExtensions library (or the
+`PushExtensions` subspec, or `ConnectPushExtensions.xcframework`) to this
+target.
 
 ### 12.3 Implement the extension
 
 Replace the generated `NotificationViewController.swift` with:
 
 ```swift
-import Connect
+import ConnectPushExtensions
 
 final class NotificationViewController: ConnectNotificationContentExtension {
     override var appGroupIdentifier: String? {
@@ -891,7 +969,10 @@ push is shown, as with `ConnectNotificationContentExtension`. List `ACOUSTIC_RIC
 `UNNotificationExtensionCategory` next to your own categories:
 
 ```swift
-import Connect
+import ConnectPushExtensions
+import UIKit
+import UserNotifications
+import UserNotificationsUI
 
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
     private let connect = ConnectNotificationContentHandler(appGroupIdentifier: "group.com.yourcompany.yourapp")
@@ -928,6 +1009,11 @@ categories:
     <string>$(PRODUCT_MODULE_NAME).NotificationViewController</string>
 </dict>
 ```
+
+> **Pitfall:** If `NSExtensionPrincipalClass` names the SDK's class itself
+> rather than your subclass, use
+> `ConnectPushExtensions.ConnectNotificationContentExtension`, not
+> `Connect.ConnectNotificationContentExtension` (see step 11.4).
 
 ### 12.5 Delete the storyboard
 
@@ -1068,6 +1154,11 @@ library is added to the correct target. For extension targets, you may need to
 add it manually via the target's **Frameworks, Libraries, and Embedded
 Content** section.
 
+The module a target can import is the one it links: `Connect` with the Connect
+library, `ConnectCore` with ConnectCore, `ConnectPushExtensions` with
+ConnectPushExtensions. An extension that links only ConnectPushExtensions
+reports this error for `import Connect`; import `ConnectPushExtensions` there.
+
 **Fix (CocoaPods):** Ensure the pod is listed under the correct target in your
 `Podfile`, run `pod install`, and open the `.xcworkspace` (not `.xcodeproj`).
 
@@ -1112,7 +1203,8 @@ older version, although a newer SDK version has been released.
 1. Is `mutable-content: 1` present in the push payload?
 2. Is the Notification Service Extension target included in the app?
 3. Does the NSE's `appGroupIdentifier` exactly match the main app's?
-4. Is the Connect library linked to the NSE target?
+4. Is the ConnectPushExtensions library (or the Connect library) linked to the
+   NSE target?
 5. Is the image URL an `https` link, reachable, and no larger than 10 MB? The
    extension does not load images over `http` or from any other scheme, and
    stops a download once it passes 10 MB.
@@ -1180,9 +1272,13 @@ shows no push engagement data.
 **Symptom:** NSE or NCE crashes immediately.
 
 **Common causes:**
-1. Missing SDK dependency — the extension target needs the Connect library linked
+1. Missing SDK dependency — the extension target needs the ConnectPushExtensions
+   library (or the Connect library) linked
 2. Wrong principal class name in Info.plist — must be
-   `$(PRODUCT_MODULE_NAME).YourClassName`
+   `$(PRODUCT_MODULE_NAME).YourClassName`, or
+   `ConnectPushExtensions.ConnectNotificationService` /
+   `ConnectPushExtensions.ConnectNotificationContentExtension` when it names the
+   SDK's class itself (from version 2.3.18, not `Connect.…`)
 3. Missing App Group entitlement on the extension target
 4. Extension deployment target is higher than the device OS version
 
@@ -1196,7 +1292,7 @@ Use this checklist to verify your integration is complete:
 - [ ] Apple Developer portal: APNs authentication key (.p8) created
 - [ ] Apple Developer portal: App Group created and assigned to all targets
 - [ ] Acoustic Connect: APNs key uploaded with Key ID, Team ID, and Bundle ID
-- [ ] Xcode: SDK added via SPM, CocoaPods, or Carthage to all targets (app + extensions)
+- [ ] Xcode: SDK added via SPM, CocoaPods, or Carthage to all targets: Connect (or ConnectCore / ConnectPush) to the app; ConnectPushExtensions to the extensions (CocoaPods: `/PushExtensions`; in 2.3.18 the app's pod)
 - [ ] CocoaPods only: `Podfile` lists the `go-acoustic/PodSpecs` source and the CocoaPods CDN
 - [ ] Xcode: App Groups capability enabled on all targets with matching identifier
 - [ ] Xcode: Push Notifications capability enabled on main app target
