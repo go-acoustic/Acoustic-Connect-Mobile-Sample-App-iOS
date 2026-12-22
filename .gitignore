@@ -7,3 +7,6 @@ xcuserdata/
 
 # SPM
 .build/
+
+# Firebase target (supplied by the developer or CI)
+GoogleService-Info.plist

@@ -10,6 +10,10 @@
 
 import Connect
 import UIKit
+#if FIREBASE_COEXISTENCE
+import FirebaseCore
+import FirebaseMessaging
+#endif
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
 
@@ -36,6 +40,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Apple requires the UNUserNotificationCenter delegate to be set before
         // this method returns, so start() must be called here — not later.
         ConnectSDKManager.shared.start()
+#if FIREBASE_COEXISTENCE
+        FirebaseApp.configure()
+        Messaging.messaging().delegate = self
+#endif
         return true
     }
 
@@ -61,3 +69,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         print("[ConnectSample] APNs registration failed: \(error.localizedDescription)")
     }
 }
+
+#if FIREBASE_COEXISTENCE
+extension AppDelegate: MessagingDelegate {
+    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        guard let fcmToken else { return }
+        NSLog("%@", "[FCM] token: \(fcmToken)")
+        DispatchQueue.main.async { FCMTokenStore.shared.token = fcmToken }
+    }
+}
+#endif

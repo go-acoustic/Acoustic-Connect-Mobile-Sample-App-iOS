@@ -10,17 +10,33 @@
 
 import SwiftUI
 import UserNotifications
+#if FIREBASE_COEXISTENCE
+import Combine
+#endif
+
+#if FIREBASE_COEXISTENCE
+final class FCMTokenStore: ObservableObject {
+    static let shared = FCMTokenStore()
+    @Published var token: String?
+}
+#endif
 
 struct PushDemoView: View {
 
     @ObservedObject private var manager = ConnectSDKManager.shared
     @Environment(\.scenePhase) private var scenePhase
+#if FIREBASE_COEXISTENCE
+    @ObservedObject private var fcm = FCMTokenStore.shared
+#endif
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
                 headerView
                 authorizationSection
+#if FIREBASE_COEXISTENCE
+                fcmTokenSection
+#endif
             }
             .padding(.horizontal)
             .padding(.bottom, 32)
@@ -70,6 +86,17 @@ struct PushDemoView: View {
             }
         }
     }
+
+#if FIREBASE_COEXISTENCE
+    private var fcmTokenSection: some View {
+        DemoCard(title: "Firebase Messaging") {
+            Text(fcm.token ?? "Not received")
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(Color("darkGrey"))
+                .accessibilityIdentifier("fcmToken")
+        }
+    }
+#endif
 
     private var authorizationStatusText: String {
         switch manager.authorizationStatus {

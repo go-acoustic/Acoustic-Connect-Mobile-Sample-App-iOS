@@ -145,6 +145,38 @@ Both approaches are documented with inline comments in the source code.
 
 ---
 
+## Firebase target
+
+[`ConnectSampleAppFirebase.xcodeproj`](ConnectSampleApp/ConnectSampleAppFirebase.xcodeproj)
+is a separate project next to `ConnectSampleApp.xcodeproj`. Its app target,
+`ConnectSampleAppFirebase`, shares the code, bundle id and extensions of
+`ConnectSampleApp` and adds
+[Firebase Messaging](https://github.com/firebase/firebase-ios-sdk) next to
+Connect in manual push mode. Connect keeps handling pushes as before; Firebase
+configures itself at launch, takes the APNs token on its own (method swizzling
+stays on) and issues an FCM token. The token is logged as
+`[FCM] token: <token>` and shown on the Push tab in a text with the
+accessibility identifier `fcmToken`.
+
+It is a separate project so that `ConnectSampleApp` does not resolve or link
+Firebase. Both apps have the same bundle id, so installing one replaces the
+other on a device or simulator.
+
+To run it:
+
+1. In the [Firebase console](https://console.firebase.google.com), create a
+   project, add an iOS app with the bundle id
+   `co.acoustic.mobile.connect.new.demo.external.ConnectPushSampleApp`, and
+   upload an APNs key under Project settings > Cloud Messaging.
+2. Download `GoogleService-Info.plist` and put it in
+   `ConnectSampleApp/Firebase/`. Git ignores the file; do not commit it.
+   Without it the build fails with a missing-file error.
+3. Open `ConnectSampleApp/ConnectSampleAppFirebase.xcodeproj`, select the
+   **ConnectSampleAppFirebase** scheme and run it on a device or simulator,
+   with the Connect credentials set as in *Configure your credentials*.
+
+---
+
 ## Analytics capture
 
 The SDK captures user interactions, screen visits, and screenshots
